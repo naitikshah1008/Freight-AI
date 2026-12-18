@@ -1,0 +1,51 @@
+# Freight AI local stack.
+# Host ports are offset (5442, 8010, 8026, 1026) so this runs alongside other projects.
+# The LLM is NOT in Docker: Ollama runs on the Mac host so it can use the Apple GPU (Metal),
+# which Docker on macOS cannot access. Containers reach it via host.docker.internal.
+name: freight-ai
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: freight
+      POSTGRES_PASSWORD: freight
+      POSTGRES_DB: freight
+    ports:
+      - "5442:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U freight -d freight"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  mailpit:
+    # Local SMTP server with a web inbox: "sent" emails show up at http://localhost:8026
+    image: axllent/mailpit:latest
+    ports:
+      - "8026:8025" # web UI
+      - "1026:1025" # SMTP
+
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://freight:freight@db:5432/freight
+      OLLAMA_URL: http://host.docker.internal:11435
+      OLLAMA_MODEL: qwen2.5:7b-instruct
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+    ports:
+      - "8010:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app # mount source so --reload picks up edits
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  db-data:
