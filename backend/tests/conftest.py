@@ -1,0 +1,89 @@
+"""Test setup: a fresh `freight_test` database, migrated with Alembic, used by every test.
+
+Two engines, on purpose:
+  - owner_engine: the table owner/superuser. Bypasses RLS; used only to set up and clean data.
+  - app_engine:   the restricted freight_app role the real app uses. RLS applies to it,
+                  so tests that use it exercise the same rules production would.
+"""
+
+import uuid
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import Session, sessionmaker
+
+import app.tenancy  # noqa: F401  (registers the tenant listener on all sessions)
+from app.config import settings
+from app.models import Tenant
+from app.tenancy import set_tenant
+
+TEST_DB = "freight_test"
+ALEMBIC_INI = Path(__file__).resolve().parents[1] / "alembic.ini"
+
+
+@pytest.fixture(scope="session")
+def owner_engine() -> Iterator[Engine]:
+    owner_url = make_url(settings.migrations_database_url)
+
+    admin = create_engine(owner_url, isolation_level="AUTOCOMMIT")
+    with admin.connect() as conn:
+        conn.execute(text(f"DROP DATABASE IF EXISTS {TEST_DB} WITH (FORCE)"))
+        conn.execute(text(f"CREATE DATABASE {TEST_DB}"))
+    admin.dispose()
+
+    test_url = owner_url.set(database=TEST_DB)
+    cfg = Config(str(ALEMBIC_INI))
+    cfg.set_main_option("script_location", str(ALEMBIC_INI.parent / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", test_url.render_as_string(hide_password=False))
+    command.upgrade(cfg, "head")
+
+    engine = create_engine(test_url)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def app_engine(owner_engine: Engine) -> Iterator[Engine]:
+    engine = create_engine(make_url(settings.database_url).set(database=TEST_DB))
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def clean_tables(owner_engine: Engine) -> None:
+    with owner_engine.begin() as conn:
+        conn.execute(text("TRUNCATE audit_events, drafts, load_details, emails, tenants CASCADE"))
+
+
+@pytest.fixture
+def tenants(owner_engine: Engine) -> tuple[uuid.UUID, uuid.UUID]:
+    """Two tenants, A and B. Created as owner because the app role can only read tenants."""
+    with Session(owner_engine) as s:
+        a = Tenant(name="Tenant A", slug="a")
+        b = Tenant(name="Tenant B", slug="b")
+        s.add_all([a, b])
+        s.commit()
+        return a.id, b.id
+
+
+@pytest.fixture
+def app_session(app_engine: Engine) -> Iterator[Callable[[uuid.UUID | None], Session]]:
+    """Factory for sessions as the restricted app role, optionally bound to a tenant."""
+    factory = sessionmaker(bind=app_engine, expire_on_commit=False)
+    opened: list[Session] = []
+
+    def make(tenant_id: uuid.UUID | None = None) -> Session:
+        session = factory()
+        if tenant_id is not None:
+            set_tenant(session, tenant_id)
+        opened.append(session)
+        return session
+
+    yield make
+    for session in opened:
+        session.close()

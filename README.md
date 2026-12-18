@@ -2,7 +2,7 @@
 
 AI triage and reply drafting for freight email, with a human approving every send.
 
-> Work in progress. A weekend project to explore AI email agents for freight brokerage.
+> Work in progress. A project to explore AI email agents for freight brokerage.
 
 ## Run locally
 

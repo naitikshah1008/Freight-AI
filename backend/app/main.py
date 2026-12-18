@@ -2,6 +2,7 @@ from fastapi import Depends, FastAPI
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.api import emails, tenants
 from app.db import get_db
 
 app = FastAPI(
@@ -9,6 +10,9 @@ app = FastAPI(
     description="AI triage and reply drafting for freight email, with a human approving every send.",
     version="0.1.0",
 )
+
+app.include_router(tenants.router)
+app.include_router(emails.router)
 
 
 @app.get("/health")

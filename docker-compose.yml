@@ -31,7 +31,9 @@ services:
   api:
     build: ./backend
     environment:
-      DATABASE_URL: postgresql+psycopg://freight:freight@db:5432/freight
+      # App runs as the restricted role (RLS applies); migrations run as the owner.
+      DATABASE_URL: postgresql+psycopg://freight_app:freight_app@db:5432/freight
+      MIGRATIONS_DATABASE_URL: postgresql+psycopg://freight:freight@db:5432/freight
       OLLAMA_URL: http://host.docker.internal:11435
       OLLAMA_MODEL: qwen2.5:7b-instruct
       SMTP_HOST: mailpit
@@ -43,7 +45,8 @@ services:
         condition: service_healthy
     volumes:
       - ./backend:/app # mount source so --reload picks up edits
-    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    # Apply migrations, then start the API with auto-reload for development.
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
