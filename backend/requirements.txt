@@ -5,6 +5,7 @@ psycopg[binary]>=3.2
 pydantic-settings>=2.4
 alembic>=1.13
 httpx>=0.27
+tzdata>=2024.1 # timezone data for zoneinfo (the slim image has none)
 
 # tests
 pytest>=8.0

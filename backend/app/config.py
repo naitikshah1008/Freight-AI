@@ -15,6 +15,10 @@ class Settings(BaseSettings):
 
     ollama_url: str = "http://localhost:11435"
     ollama_model: str = "qwen2.5:7b-instruct"
+    llm_timeout_seconds: float = 120.0  # first call after idle includes loading the model
+    llm_max_attempts: int = 2  # tries per call when the output fails validation
+    # "Today" for resolving dates like "Monday" in emails. FR8relay is in Bentonville, AR.
+    business_timezone: str = "America/Chicago"
     smtp_host: str = "localhost"
     smtp_port: int = 1026
 

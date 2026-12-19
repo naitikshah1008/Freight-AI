@@ -107,3 +107,52 @@ def client(app_engine: Engine) -> Iterator[TestClient]:
     app.dependency_overrides[get_db] = test_db
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+class FakeLLM:
+    """Stands in for Ollama in tests: returns canned output, but runs the same validation path.
+
+    Set .analysis / .reply to a dict/str to return, or to an exception to raise.
+    """
+
+    model = "fake-llm"
+
+    def __init__(self) -> None:
+        self.analysis: dict | Exception = {
+            "summary": "Rate request for a dry van, Dallas to Bentonville.",
+            "category": "rate_request",
+            "origin": "Dallas TX",
+            "destination": "Bentonville, AR",
+            "pickup_date_text": "Monday",
+            "equipment": "dry_van",
+            "weight_lbs": 42000,
+            "rate_usd": None,
+            "reference_number": None,
+            "suspicious_instructions": False,
+        }
+        self.reply: str | Exception = "Thanks for reaching out. We'll have a rate on this lane for you shortly."
+        self.calls: list[str] = []
+
+    def chat_json(self, system, user, schema, check=None):
+        from app.agent import Analysis
+        from app.llm import LLMOutputError
+
+        self.calls.append(schema.__name__)
+        data = self.analysis if schema is Analysis else {"reply": self.reply}
+        if isinstance(data, Exception):
+            raise data
+        result = schema.model_validate(data)
+        if check is not None:
+            try:
+                check(result)
+            except ValueError as exc:  # the real client would retry, then give up like this
+                raise LLMOutputError(str(exc)) from exc
+        return result
+
+
+@pytest.fixture(autouse=True)
+def fake_llm(monkeypatch) -> FakeLLM:
+    """No test ever talks to the real model. (The eval in backend/evals measures the real one.)"""
+    fake = FakeLLM()
+    monkeypatch.setattr("app.pipeline.get_llm", lambda: fake)
+    return fake

@@ -47,11 +47,11 @@ def test_job_runs_and_email_moves_on(tenants, app_session, factory, owner_engine
     assert worker.run_once(factory) is True
 
     with Session(owner_engine) as s:
-        assert s.get(Email, email_id).status == "needs_review"
+        assert s.get(Email, email_id).status == "awaiting_approval"
         job = s.scalars(select(Job)).one()
         assert (job.status, job.attempts, job.locked_at) == ("done", 1, None)
         actions = s.scalars(select(AuditEvent.action).order_by(AuditEvent.id)).all()
-        assert actions == ["email.received", "email.needs_review"]
+        assert actions == ["email.received", "email.analyzed", "draft.created"]
 
 
 def test_skip_locked_lets_workers_share_the_queue(tenants, app_session, factory, owner_engine):
@@ -118,7 +118,7 @@ def test_job_from_a_crashed_worker_is_reclaimed_after_its_lease(tenants, app_ses
     with Session(owner_engine) as s:
         job = s.scalars(select(Job)).one()
         assert (job.status, job.attempts) == ("done", 2)
-        assert s.get(Email, email_id).status == "needs_review"
+        assert s.get(Email, email_id).status == "awaiting_approval"
 
 
 def test_running_a_job_twice_is_harmless(tenants, app_session, factory, owner_engine):
@@ -132,7 +132,7 @@ def test_running_a_job_twice_is_harmless(tenants, app_session, factory, owner_en
 
     with Session(owner_engine) as s:
         actions = s.scalars(select(AuditEvent.action)).all()
-        assert actions.count("email.needs_review") == 1  # second run was a no-op
+        assert actions.count("draft.created") == 1  # second run was a no-op
 
 
 def test_handler_only_sees_the_jobs_tenant(tenants, app_session, factory, monkeypatch):

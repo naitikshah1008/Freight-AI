@@ -29,8 +29,11 @@ docker compose exec api python -m app.seed
 # Simulate the email provider: send a signed email to Acme's inbound address
 docker compose exec api python -m app.simulate_inbound --tenant acme
 
-# Run the tests
+# Run the tests (a fake LLM is used, so no model is needed)
 docker compose exec api pytest
+
+# Score the real model on 15 labeled emails (accuracy per field, latency)
+docker compose exec api python -m evals.run
 ```
 
 ## How an email flows
@@ -41,3 +44,19 @@ docker compose exec api pytest
 3. The `worker` service claims jobs from Postgres with `FOR UPDATE SKIP LOCKED`, and runs each
    one in a session bound to the job's tenant, so row-level security applies. Failed jobs retry
    with backoff. A job from a crashed worker is picked up again once its lease expires.
+4. The worker asks the local LLM (Ollama, `qwen2.5:7b-instruct`) to classify the email and extract
+   the load as schema-constrained JSON, then to draft a reply. Code checks the model's work: it
+   resolves dates itself, drops any rate or weight the email never states, and rejects drafts
+   with placeholders or invented prices. Emails with prompt-injection text, non-freight emails,
+   and unusable model output go to `needs_review` with no draft.
+5. A drafted reply waits in `awaiting_approval`. Nothing is sent without a human.
+
+## AI accuracy (eval set: 15 labeled emails)
+
+| Field | Accuracy |
+|---|---|
+| Category, origin, destination, equipment, weight, rate | 100% |
+| Pickup date | 100% (was 43% when the model did the date math itself) |
+| Prompt-injection detection | 2/2 attacks caught, 0 false alarms on 13 normal emails |
+| Reference number | 3/4 |
+| **Overall** | **98.7%**, about 5s per email for analysis |
