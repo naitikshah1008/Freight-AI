@@ -30,7 +30,7 @@ def drafted(tenants, app_session, factory) -> tuple[uuid.UUID, dict]:
     with app_session(a) as s:
         email_id = ingest(s, a, msg).email_id
     worker.run_once(factory)
-    return email_id, {"X-Tenant-ID": str(a), "X-User": "dana"}
+    return email_id, {"X-Tenant-ID": str(a), "X-User": "Naitik"}
 
 
 def url(email_id: uuid.UUID, action: str = "") -> str:
@@ -55,7 +55,7 @@ def test_approve_then_send(client, drafted, factory, owner_engine, outbox):
 
     assert resp.status_code == 200
     assert resp.json()["status"] == "approved"
-    assert resp.json()["draft"]["decided_by"] == "dana"
+    assert resp.json()["draft"]["decided_by"] == "Naitik"
     assert outbox == []  # approving only queues the send
 
     worker.run_once(factory)
@@ -78,7 +78,7 @@ def test_approve_then_send(client, drafted, factory, owner_engine, outbox):
 
 def test_edited_reply_is_sent_and_ai_text_is_kept(client, drafted, factory, owner_engine, outbox):
     email_id, headers = drafted
-    edited = "Hi Maria, thanks! We can cover this. Rate coming within the hour.\n\nDana, Acme"
+    edited = "Hi Maria, thanks! We can cover this. Rate coming within the hour.\n\nNaitik, Acme"
     client.post(url(email_id, "approve"), json={"body": edited}, headers=headers)
     worker.run_once(factory)
 
@@ -172,7 +172,7 @@ def test_header_injection_in_subject_is_neutralized(tenants, app_session, factor
     with app_session(a) as s:
         email_id = ingest(s, a, msg).email_id
     worker.run_once(factory)
-    client.post(url(email_id, "approve"), json={}, headers={"X-Tenant-ID": str(a), "X-User": "dana"})
+    client.post(url(email_id, "approve"), json={}, headers={"X-Tenant-ID": str(a), "X-User": "Naitik"})
     worker.run_once(factory)
 
     assert outbox[0]["Bcc"] is None

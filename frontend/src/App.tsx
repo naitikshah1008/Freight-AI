@@ -9,7 +9,7 @@ import { usePolling } from "./usePolling";
 export default function App() {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [tenantId, setTenantId] = useState<string | null>(localStorage.getItem("tenantId"));
-  const [user, setUser] = useState(localStorage.getItem("user") ?? "Dana");
+  const [user, setUser] = useState(localStorage.getItem("user") ?? "Naitik");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string>();
 

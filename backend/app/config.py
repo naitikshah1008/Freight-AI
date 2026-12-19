@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     business_timezone: str = "America/Chicago"
     smtp_host: str = "localhost"
     smtp_port: int = 1026
+    mailpit_url: str = "http://localhost:8026"  # Mailpit's web API, used by the demo reset
 
     # Inbound email webhook. The email provider signs each request with this shared secret.
     # The dev default is fine locally; in production it comes from a secret manager.

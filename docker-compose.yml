@@ -15,6 +15,7 @@ x-backend: &backend
     OLLAMA_MODEL: qwen2.5:7b-instruct
     SMTP_HOST: mailpit
     SMTP_PORT: 1025
+    MAILPIT_URL: http://mailpit:8025
     DEV_TOOLS: "true" # enables POST /dev/inbound-email for the UI's "Simulate email" menu
   volumes:
     - ./backend:/app # mount source so code edits are picked up without rebuilding

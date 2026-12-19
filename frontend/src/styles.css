@@ -433,3 +433,29 @@ button:disabled {
   color: var(--danger);
   padding: 0 16px;
 }
+
+/* --- Narrow screens: stack the inbox above the email --- */
+@media (max-width: 900px) {
+  .topbar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .tagline {
+    display: none;
+  }
+  .layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+  .inbox {
+    max-height: 40vh;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .detail {
+    padding: 16px;
+  }
+  .fields {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
