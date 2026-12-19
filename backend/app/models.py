@@ -34,6 +34,7 @@ EMAIL_STATUSES = (
     "received",  # stored, waiting for the AI pipeline
     "processing",  # worker is triaging / extracting / drafting
     "awaiting_approval",  # draft ready, a human must approve or reject
+    "approved",  # a human approved the reply; it is queued to send
     "needs_review",  # AI output failed validation; a human handles it manually
     "sent",  # approved reply was sent
     "rejected",  # human rejected the draft
@@ -139,7 +140,8 @@ class Draft(Base):
     )
     email_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True)
-    body: Mapped[str] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text)  # what will be (or was) sent, after any human edits
+    ai_body: Mapped[str] = mapped_column(Text)  # what the AI originally wrote
     status: Mapped[str] = mapped_column(String(32), server_default="pending")
     decided_by: Mapped[str | None] = mapped_column(String(200))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

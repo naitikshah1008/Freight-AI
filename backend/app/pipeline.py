@@ -27,6 +27,8 @@ log = logging.getLogger("freight.pipeline")
 # Only these statuses still need processing. Anything else means a previous run already
 # finished this email, so a re-delivered job is a harmless no-op (handlers must be idempotent).
 _UNPROCESSED = ("received", "processing")
+# Statuses an email can be in while a job for it is still running (processing or sending).
+_IN_FLIGHT = (*_UNPROCESSED, "approved")
 
 
 def business_today() -> date:
@@ -86,7 +88,7 @@ def process_email(session: Session, job: ClaimedJob) -> None:
         _needs_review(session, email, f"AI could not draft a valid reply: {exc}")
         return
 
-    session.add(Draft(email_id=email.id, tenant_id=job.tenant_id, body=reply))
+    session.add(Draft(email_id=email.id, tenant_id=job.tenant_id, body=reply, ai_body=reply))
     email.status = "awaiting_approval"
     email.error = None
     audit.record(session, job.tenant_id, "draft.created", actor="ai", email_id=email.id, model=llm.model)
@@ -102,7 +104,7 @@ def _needs_review(session: Session, email: Email, reason: str) -> None:
 def mark_failed(session: Session, job: ClaimedJob, error: str) -> None:
     """Called when a job has used all its attempts: hand the email to a human."""
     email = session.get(Email, job.email_id)
-    if email is not None and email.status in _UNPROCESSED:
+    if email is not None and email.status in _IN_FLIGHT:
         email.status = "failed"
         email.error = error[:2000]
     audit.record(session, job.tenant_id, "email.failed", actor="system", email_id=job.email_id,

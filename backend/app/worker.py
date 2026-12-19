@@ -12,7 +12,7 @@ from collections.abc import Callable
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from app import pipeline, queue
+from app import pipeline, queue, sending
 from app.config import settings
 from app.db import SessionLocal
 from app.queue import ClaimedJob
@@ -21,7 +21,10 @@ from app.tenancy import set_tenant
 log = logging.getLogger("freight.worker")
 
 Handler = Callable[[Session, ClaimedJob], None]
-HANDLERS: dict[str, Handler] = {"process_email": pipeline.process_email}
+HANDLERS: dict[str, Handler] = {
+    "process_email": pipeline.process_email,
+    "send_reply": sending.send_reply,
+}
 
 
 def _tenant_session(factory: sessionmaker, job: ClaimedJob) -> Session:

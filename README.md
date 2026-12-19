@@ -50,6 +50,13 @@ docker compose exec api python -m evals.run
    with placeholders or invented prices. Emails with prompt-injection text, non-freight emails,
    and unusable model output go to `needs_review` with no draft.
 5. A drafted reply waits in `awaiting_approval`. Nothing is sent without a human.
+6. A dispatcher approves (optionally after editing) or rejects it. Approval is a conditional
+   update on a still-pending draft, so double clicks or two dispatchers racing produce exactly
+   one approval (the rest get `409`). The send job is queued in the same transaction.
+7. The worker sends the reply over SMTP (Mailpit locally), threaded under the original email.
+   A retried send job is a no-op once the draft is `sent`, and the Message-ID comes from the
+   draft's idempotency key, so even a crash right after SMTP accepts can't produce two distinct
+   emails. The AI's original text is kept next to what was sent, to measure how often people edit it.
 
 ## AI accuracy (eval set: 15 labeled emails)
 

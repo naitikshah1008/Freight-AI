@@ -156,3 +156,11 @@ def fake_llm(monkeypatch) -> FakeLLM:
     fake = FakeLLM()
     monkeypatch.setattr("app.pipeline.get_llm", lambda: fake)
     return fake
+
+
+@pytest.fixture(autouse=True)
+def outbox(monkeypatch) -> list:
+    """Captures replies instead of sending them over SMTP."""
+    sent: list = []
+    monkeypatch.setattr("app.sending.deliver", sent.append)
+    return sent
