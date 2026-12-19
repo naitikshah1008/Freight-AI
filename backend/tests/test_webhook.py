@@ -101,3 +101,19 @@ def test_invalid_payload_is_422(tenants, client):
     data = payload()
     del data["text"]
     assert post(client, data).status_code == 422
+
+
+def test_dev_simulator_is_off_by_default(tenants, client, monkeypatch):
+    monkeypatch.setattr("app.api.dev.settings.dev_tools", False)
+    resp = client.post("/dev/inbound-email", json={"tenant_slug": "a", "subject": "x", "text": "hi"})
+    assert resp.status_code == 404
+
+
+def test_dev_simulator_uses_normal_ingestion(tenants, client, owner_engine, monkeypatch):
+    a, _ = tenants
+    monkeypatch.setattr("app.api.dev.settings.dev_tools", True)
+    resp = client.post("/dev/inbound-email", json={"tenant_slug": "a", "subject": "Rate?", "text": "Dallas to Tulsa"})
+    assert resp.status_code == 202
+    with Session(owner_engine) as s:
+        assert s.scalars(select(Email.tenant_id)).one() == a
+        assert s.scalars(select(Job.kind)).one() == "process_email"

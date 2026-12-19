@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     # Mail to <tenant-slug>@<inbound_domain> is routed to that tenant.
     inbound_domain: str = "inbound.freight-ai.local"
 
+    # Dev-only helpers (POST /dev/inbound-email). Never enable in production.
+    dev_tools: bool = False
+
     # Background worker.
     worker_poll_seconds: float = 1.0  # how long to sleep when the queue is empty
     job_lease_seconds: int = 300  # a "running" job older than this is assumed crashed and retried

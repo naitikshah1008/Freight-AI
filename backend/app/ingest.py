@@ -12,6 +12,7 @@ from app import audit, queue
 from app.config import settings
 from app.models import Email, Tenant
 from app.schemas import InboundEmail
+from app.tenancy import set_tenant
 
 
 def tenant_for_recipient(session: Session, to: str) -> Tenant | None:
@@ -64,3 +65,17 @@ def ingest(session: Session, tenant_id: uuid.UUID, msg: InboundEmail) -> IngestR
     )
     session.commit()
     return IngestResult(email_id=email_id, created=True)
+
+
+def receive(session: Session, msg: InboundEmail) -> IngestResult | None:
+    """Route an inbound email to its tenant and ingest it. Returns None if no tenant matches.
+
+    `session` must not be bound to a tenant yet: the tenant comes from the recipient address.
+    """
+    tenant = tenant_for_recipient(session, msg.to)
+    if tenant is None:
+        return None
+    tenant_id = tenant.id
+    session.rollback()  # end the lookup transaction so the next one starts bound to the tenant
+    set_tenant(session, tenant_id)
+    return ingest(session, tenant_id, msg)

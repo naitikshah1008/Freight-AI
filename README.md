@@ -18,6 +18,7 @@ docker compose up --build
 
 | Service | URL |
 |---|---|
+| **App (React UI)** | **http://localhost:5180** |
 | API docs (Swagger) | http://localhost:8010/docs |
 | Mailpit (sent-mail inbox) | http://localhost:8026 |
 | Postgres | `localhost:5442` (user/pass/db: `freight`) |
@@ -26,7 +27,8 @@ docker compose up --build
 # Create the demo tenants (Acme Freight, Globex Logistics)
 docker compose exec api python -m app.seed
 
-# Simulate the email provider: send a signed email to Acme's inbound address
+# Send test email: use "Simulate email" in the UI, or act as the email provider from the CLI
+# (a signed webhook call to Acme's inbound address)
 docker compose exec api python -m app.simulate_inbound --tenant acme
 
 # Run the tests (a fake LLM is used, so no model is needed)

@@ -11,9 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
-from app.ingest import ingest, tenant_for_recipient
+from app.ingest import receive
 from app.schemas import IngestResponse, InboundEmail
-from app.tenancy import set_tenant
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 
@@ -60,15 +59,9 @@ def inbound_email(
     Returns 202 right away: the AI work happens later in the worker, so a slow model never makes
     the provider's request time out (which would make it retry and send duplicates).
     """
-    tenant = tenant_for_recipient(db, msg.to)
-    if tenant is None:
+    result = receive(db, msg)
+    if result is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No tenant for this recipient")
-    tenant_id = tenant.id
-
-    db.rollback()  # end the lookup transaction so the next one starts bound to the tenant
-    set_tenant(db, tenant_id)
-    result = ingest(db, tenant_id, msg)
-
     if not result.created:
         response.status_code = status.HTTP_200_OK
     return IngestResponse(email_id=result.email_id, status="accepted" if result.created else "duplicate")

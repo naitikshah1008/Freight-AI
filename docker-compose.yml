@@ -1,5 +1,5 @@
 # Freight AI local stack.
-# Host ports are offset (5442, 8010, 8026, 1026) so this runs alongside other projects.
+# Host ports are offset (5180, 5442, 8010, 8026, 1026) so this runs alongside other projects.
 # The LLM is NOT in Docker: Ollama runs on the Mac host so it can use the Apple GPU (Metal),
 # which Docker on macOS cannot access. Containers reach it via host.docker.internal.
 name: freight-ai
@@ -15,6 +15,7 @@ x-backend: &backend
     OLLAMA_MODEL: qwen2.5:7b-instruct
     SMTP_HOST: mailpit
     SMTP_PORT: 1025
+    DEV_TOOLS: "true" # enables POST /dev/inbound-email for the UI's "Simulate email" menu
   volumes:
     - ./backend:/app # mount source so code edits are picked up without rebuilding
   extra_hosts:
@@ -70,6 +71,21 @@ services:
         condition: service_completed_successfully
     # watchfiles restarts the worker when code changes (like uvicorn --reload does for the api).
     command: watchfiles --target-type command "python -m app.worker" app
+
+  web:
+    # React UI (Vite dev server) at http://localhost:5180. Calls to /api go to the api service.
+    image: node:22-alpine
+    working_dir: /app
+    environment:
+      API_URL: http://api:8000
+    ports:
+      - "5180:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules # keep Linux-built packages in the container, not on the Mac
+    command: sh -c "npm install && npm run dev"
+    depends_on:
+      - api
 
 volumes:
   db-data:
