@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine, create_engine, text
@@ -19,6 +20,8 @@ from sqlalchemy.orm import Session, sessionmaker
 
 import app.tenancy  # noqa: F401  (registers the tenant listener on all sessions)
 from app.config import settings
+from app.db import get_db
+from app.main import app
 from app.models import Tenant
 from app.tenancy import set_tenant
 
@@ -57,7 +60,7 @@ def app_engine(owner_engine: Engine) -> Iterator[Engine]:
 @pytest.fixture(autouse=True)
 def clean_tables(owner_engine: Engine) -> None:
     with owner_engine.begin() as conn:
-        conn.execute(text("TRUNCATE audit_events, drafts, load_details, emails, tenants CASCADE"))
+        conn.execute(text("TRUNCATE jobs, audit_events, drafts, load_details, emails, tenants CASCADE"))
 
 
 @pytest.fixture
@@ -87,3 +90,20 @@ def app_session(app_engine: Engine) -> Iterator[Callable[[uuid.UUID | None], Ses
     yield make
     for session in opened:
         session.close()
+
+
+@pytest.fixture
+def client(app_engine: Engine) -> Iterator[TestClient]:
+    """HTTP client for the API, with its DB sessions pointed at the test database."""
+    factory = sessionmaker(bind=app_engine, expire_on_commit=False)
+
+    def test_db() -> Iterator[Session]:
+        db = factory()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = test_db
+    yield TestClient(app)
+    app.dependency_overrides.clear()

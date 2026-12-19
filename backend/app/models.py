@@ -41,6 +41,7 @@ EMAIL_STATUSES = (
 )
 EMAIL_CATEGORIES = ("load_tender", "rate_request", "status_update", "invoice", "other")
 DRAFT_STATUSES = ("pending", "approved", "rejected", "sent")
+JOB_STATUSES = ("queued", "running", "done", "failed")
 
 
 def _one_of(column: str, values: tuple[str, ...], name: str) -> CheckConstraint:
@@ -145,6 +146,36 @@ class Draft(Base):
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Set on approval; guarantees the reply is sent at most once.
     send_idempotency_key: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class Job(Base):
+    """A unit of background work, queued in Postgres (no Redis needed).
+
+    Jobs hold only pointers (tenant_id, email_id), never email content, so the queue can be
+    shared across tenants: the worker claims any tenant's job, then does the actual work in a
+    session bound to that job's tenant, where row-level security applies as usual.
+    """
+
+    __tablename__ = "jobs"
+    __table_args__ = (
+        _email_fk(),
+        _one_of("status", JOB_STATUSES, "ck_jobs_status"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    email_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True)
+    kind: Mapped[str] = mapped_column(String(64))  # e.g. "process_email"
+    status: Mapped[str] = mapped_column(String(16), server_default="queued")
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    max_attempts: Mapped[int] = mapped_column(Integer, server_default="3")
+    run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    locked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()

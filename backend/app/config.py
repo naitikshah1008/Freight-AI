@@ -18,5 +18,16 @@ class Settings(BaseSettings):
     smtp_host: str = "localhost"
     smtp_port: int = 1026
 
+    # Inbound email webhook. The email provider signs each request with this shared secret.
+    # The dev default is fine locally; in production it comes from a secret manager.
+    webhook_secret: str = "dev-webhook-secret"
+    # Mail to <tenant-slug>@<inbound_domain> is routed to that tenant.
+    inbound_domain: str = "inbound.freight-ai.local"
+
+    # Background worker.
+    worker_poll_seconds: float = 1.0  # how long to sleep when the queue is empty
+    job_lease_seconds: int = 300  # a "running" job older than this is assumed crashed and retried
+    job_retry_base_seconds: int = 5  # retry backoff: 5s, 10s, 20s, ...
+
 
 settings = Settings()

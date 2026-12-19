@@ -1,29 +1,6 @@
 """The HTTP layer applies the tenant from the X-Tenant-ID header."""
 
-import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import Engine
-from sqlalchemy.orm import sessionmaker
-
-from app.db import get_db
-from app.main import app
 from tests.test_tenancy import make_email
-
-
-@pytest.fixture
-def client(app_engine: Engine):
-    factory = sessionmaker(bind=app_engine, expire_on_commit=False)
-
-    def test_db():
-        db = factory()
-        try:
-            yield db
-        finally:
-            db.close()
-
-    app.dependency_overrides[get_db] = test_db
-    yield TestClient(app)
-    app.dependency_overrides.clear()
 
 
 def test_emails_are_scoped_to_the_header_tenant(tenants, app_session, client):

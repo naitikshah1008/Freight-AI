@@ -4,6 +4,22 @@
 # which Docker on macOS cannot access. Containers reach it via host.docker.internal.
 name: freight-ai
 
+# Shared settings for every container built from ./backend (migrate, api, worker).
+x-backend: &backend
+  build: ./backend
+  environment:
+    # App runs as the restricted role (RLS applies); migrations run as the owner.
+    DATABASE_URL: postgresql+psycopg://freight_app:freight_app@db:5432/freight
+    MIGRATIONS_DATABASE_URL: postgresql+psycopg://freight:freight@db:5432/freight
+    OLLAMA_URL: http://host.docker.internal:11435
+    OLLAMA_MODEL: qwen2.5:7b-instruct
+    SMTP_HOST: mailpit
+    SMTP_PORT: 1025
+  volumes:
+    - ./backend:/app # mount source so code edits are picked up without rebuilding
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+
 services:
   db:
     image: postgres:16-alpine
@@ -28,27 +44,32 @@ services:
       - "8026:8025" # web UI
       - "1026:1025" # SMTP
 
-  api:
-    build: ./backend
-    environment:
-      # App runs as the restricted role (RLS applies); migrations run as the owner.
-      DATABASE_URL: postgresql+psycopg://freight_app:freight_app@db:5432/freight
-      MIGRATIONS_DATABASE_URL: postgresql+psycopg://freight:freight@db:5432/freight
-      OLLAMA_URL: http://host.docker.internal:11435
-      OLLAMA_MODEL: qwen2.5:7b-instruct
-      SMTP_HOST: mailpit
-      SMTP_PORT: 1025
-    ports:
-      - "8010:8000"
+  migrate:
+    # Runs once and exits. api and worker wait for it, so the schema is ready before they start
+    # and two processes never race to apply the same migration.
+    <<: *backend
+    command: alembic upgrade head
     depends_on:
       db:
         condition: service_healthy
-    volumes:
-      - ./backend:/app # mount source so --reload picks up edits
-    # Apply migrations, then start the API with auto-reload for development.
-    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+
+  api:
+    <<: *backend
+    ports:
+      - "8010:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  worker:
+    # Processes queued emails in the background. Scale out with: docker compose up --scale worker=3
+    <<: *backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # watchfiles restarts the worker when code changes (like uvicorn --reload does for the api).
+    command: watchfiles --target-type command "python -m app.worker" app
 
 volumes:
   db-data:

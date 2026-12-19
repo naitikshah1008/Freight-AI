@@ -2,7 +2,7 @@ from fastapi import Depends, FastAPI
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.api import emails, tenants
+from app.api import emails, tenants, webhooks
 from app.db import get_db
 
 app = FastAPI(
@@ -13,6 +13,7 @@ app = FastAPI(
 
 app.include_router(tenants.router)
 app.include_router(emails.router)
+app.include_router(webhooks.router)
 
 
 @app.get("/health")
